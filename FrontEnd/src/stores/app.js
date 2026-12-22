@@ -36,15 +36,18 @@ export const useApp = defineStore("app", () => {
       role.value === "kecamatan",
   );
 
+  const basePath = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
+  const apiBase = `${basePath}/api`;
+
   function consumeAuthRedirect() {
     if (typeof window === "undefined") return;
     if (
-      window.location.pathname === "/oauthcallback" &&
+      window.location.pathname.endsWith("/oauthcallback") &&
       (window.location.search.includes("code=") ||
         window.location.search.includes("error="))
     ) {
       window.location.replace(
-        "/api/auth/google/callback" + window.location.search,
+        `${apiBase}/auth/google/callback` + window.location.search,
       );
       return;
     }
@@ -112,7 +115,7 @@ export const useApp = defineStore("app", () => {
     };
     let response;
     try {
-      response = await fetch("/api" + path, { ...init, headers });
+      response = await fetch(apiBase + path, { ...init, headers });
     } catch {
       throw new Error(
         "Server tidak dapat dijangkau. Periksa koneksi lalu coba kembali.",
@@ -136,7 +139,7 @@ export const useApp = defineStore("app", () => {
 
   function loginWithGoogle() {
     authError.value = "";
-    window.location.href = "/api/auth/google/login";
+    window.location.href = `${apiBase}/auth/google/login`;
   }
 
   async function loadOptions() {

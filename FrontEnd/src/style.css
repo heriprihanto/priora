@@ -2005,7 +2005,7 @@ summary {
   isolation: isolate;
   overflow: hidden;
   color: #fff;
-  background: #542564 url('/login-background.jpg') center / cover no-repeat;
+  background: #542564 url('/priora/login-background.jpg') center / cover no-repeat;
 }
 .login-page::before {
   content: "";
