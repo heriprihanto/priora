@@ -2,7 +2,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
-from .models import CriteriaConfig, CriteriaAudit, Proposal, Audit, now
+from .models import CriteriaConfig, CriteriaAudit, Proposal, RincianAnggaran, Audit, now
 
 DEFAULT_CRITERIA = [
     {'key': 'urgency', 'name': 'Urgensi masalah', 'weight': '30', 'description': ''},
@@ -75,6 +75,19 @@ def update_config(db, year, body, actor):
         db.add(Audit(proposal_id=p.id, actor=actor, action='Kriteria penilaian diperbarui',
             reason=body.reason.strip(), changes=changes))
         affected += 1
+    pagu_rows = db.exec(select(RincianAnggaran).where(RincianAnggaran.tahun == year)
+        .order_by(RincianAnggaran.id).with_for_update()).all()
+    pagu_affected = 0
+    for row in pagu_rows:
+        scores = {c['key']: row.scores.get(c['key']) for c in items}
+        new_score = calculate_score(scores, items)
+        if row.criteria_version != current.version or row.score != new_score or row.scores != scores:
+            row.scores = scores
+            row.score = new_score
+            row.criteria_version = current.version
+            db.add(row)
+            pagu_affected += 1
     db.commit()
     db.refresh(current)
-    return {'config': current, 'affected': affected, 'reset_recommendations': reset}
+    return {'config': current, 'affected': affected, 'reset_recommendations': reset,
+        'pagu_affected': pagu_affected}

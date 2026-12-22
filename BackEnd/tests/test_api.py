@@ -1,17 +1,22 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 _temp = tempfile.TemporaryDirectory()
 os.environ['DATABASE_URL'] = 'sqlite:///' + _temp.name + '/test.db'
 os.environ['FIRST_SUPERUSER'] = 'reviewer@example.test'
-os.environ['FIRST_SUPERUSER_PASSWORD'] = 'test-only-password'
 os.environ['SECRET_KEY'] = 'test-only-secret-012345678901234567890123456789'
+os.environ['GOOGLE_CLIENT_ID'] = 'test-google-client-id'
+os.environ['GOOGLE_CLIENT_SECRET'] = 'test-google-client-secret'
+os.environ['GOOGLE_REDIRECT_URI'] = 'http://testserver/api/auth/google/callback'
+os.environ['FRONTEND_URL'] = 'http://localhost:5173'
 from fastapi.testclient import TestClient
 from sqlmodel import SQLModel, Session, select
 from app.main import app
 from app.db import engine
-from app.models import Proposal
+from app.auth import ensure_default_admin, issue_oauth_state, issue_token
+from app.models import Proposal, User, OPD, KategoriBelanja
 from fixtures import seed_proposals
 
 class WorkflowTests(unittest.TestCase):
@@ -19,17 +24,41 @@ class WorkflowTests(unittest.TestCase):
     def setUpClass(cls):
         SQLModel.metadata.create_all(engine)
         cls.client = TestClient(app)
-        token = cls.client.post('/api/auth/login', json={'email':'reviewer@example.test','password':'test-only-password'}).json()['token']
-        cls.headers = {'Authorization': 'Bearer '+token}
         with Session(engine) as db:
+            ensure_default_admin(db)
+            admin_user = db.exec(select(User).where(User.email == 'reviewer@example.test')).first()
+            cls.token = issue_token(admin_user)
             seed_proposals(db)
+            if not db.exec(select(OPD)).first():
+                db.add(OPD(nama_opd='Dinas PUPR', kode_opd='1.03'))
+                db.add(KategoriBelanja(kategori='Belanja Modal', kelompok='MODAL'))
+                db.commit()
+        cls.headers = {'Authorization': 'Bearer ' + cls.token}
 
     def get(self,path): return self.client.get('/api'+path,headers=self.headers)
 
     def test_01_authentication(self):
-        self.assertEqual(self.client.get('/api/proposals').status_code,401)
-        self.assertEqual(self.client.post('/api/auth/login',json={'email':'wrong','password':'wrong'}).status_code,401)
-        self.assertEqual(self.client.get('/api/proposals',headers={'Authorization':'Bearer malformed'}).status_code,401)
+        self.assertEqual(self.client.get('/api/proposals').status_code, 401)
+        self.assertEqual(self.client.get('/api/proposals', headers={'Authorization': 'Bearer malformed'}).status_code, 401)
+        r_login = self.client.get('/api/auth/google/login', follow_redirects=False)
+        self.assertEqual(r_login.status_code, 302)
+        self.assertIn('accounts.google.com/o/oauth2/v2/auth', r_login.headers['location'])
+
+        state = issue_oauth_state()
+        with patch('app.main.exchange_google_code', return_value={'email': 'unregistered@example.test', 'email_verified': True, 'name': 'Stranger'}):
+            r_unreg = self.client.get(f'/api/auth/google/callback?code=abc&state={state}', follow_redirects=False)
+            self.assertEqual(r_unreg.status_code, 302)
+            self.assertIn('auth_error=', r_unreg.headers['location'])
+
+        state2 = issue_oauth_state()
+        with patch('app.main.exchange_google_code', return_value={'email': 'reviewer@example.test', 'email_verified': True, 'name': 'Admin Utama'}):
+            r_ok = self.client.get(f'/api/auth/google/callback?code=abc&state={state2}', follow_redirects=False)
+            self.assertEqual(r_ok.status_code, 302)
+            self.assertIn('#token=', r_ok.headers['location'])
+
+        me = self.get('/me').json()
+        self.assertEqual(me['role'], 'admin')
+        self.assertTrue(me['is_admin'])
 
     def test_02_dashboard(self):
         d=self.get('/dashboard?year=2027').json()
@@ -127,7 +156,7 @@ class WorkflowTests(unittest.TestCase):
         invalid=copy.deepcopy(body);invalid['items'][0]['key']='replacement'
         self.assertEqual(save(invalid).status_code,422)
         self.assertEqual(self.client.patch('/api/settings/criteria',json=body).status_code,401)
-        app.dependency_overrides[current_user]=lambda: 'other@example.test'
+        app.dependency_overrides[current_user]=lambda: User(email='other@example.test', role='bidang')
         try:
             self.assertEqual(save(body).status_code,403)
             self.assertFalse(self.get('/settings/criteria').json()['can_edit'])
@@ -171,5 +200,65 @@ class WorkflowTests(unittest.TestCase):
         review=self.review_body();review['scores']['readiness']=2.5
         self.assertEqual(self.patch(review).status_code,422)
         self.assertEqual(len(self.get('/settings/criteria').json()['history']),2)
+
+    def test_07_roles_and_user_management(self):
+        # Create users for each role as admin
+        for email, role, district, village in [
+            ('bidang@example.test', 'bidang', '', ''),
+            ('kelurahan@example.test', 'kelurahan', 'Tegal Selatan', 'Debong Tengah'),
+            ('kecamatan@example.test', 'kecamatan', 'Tegal Selatan', ''),
+        ]:
+            r = self.client.post('/api/users', headers=self.headers, json={
+                'email': email, 'name': role.title(), 'role': role,
+                'district': district, 'village': village, 'is_active': True,
+            })
+            self.assertEqual(r.status_code, 200, r.text)
+
+        with Session(engine) as db:
+            u_bidang = db.exec(select(User).where(User.email == 'bidang@example.test')).first()
+            u_kel = db.exec(select(User).where(User.email == 'kelurahan@example.test')).first()
+            u_kec = db.exec(select(User).where(User.email == 'kecamatan@example.test')).first()
+            h_bidang = {'Authorization': 'Bearer ' + issue_token(u_bidang)}
+            h_kel = {'Authorization': 'Bearer ' + issue_token(u_kel)}
+            h_kec = {'Authorization': 'Bearer ' + issue_token(u_kec)}
+
+        # Bidang: can manage rincian anggaran & verify musrenbang, cannot manage users or edit criteria or create proposal
+        self.assertEqual(self.client.get('/api/users', headers=h_bidang).status_code, 403)
+        self.assertEqual(self.client.post('/api/proposals', headers=h_bidang, json={
+            'year': 2027, 'proposer': 'Warga', 'dictionary': 'Jalan', 'description': 'Perbaikan jalan',
+            'address': 'Jl. Mawar', 'district': 'Tegal Selatan', 'village': 'Debong Tengah', 'category': 'Fisik',
+        }).status_code, 403)
+        opd_id = self.client.get('/api/pagu-opd', headers=h_bidang).json()['all_opds'][0]['id']
+        cat_id = self.client.get('/api/pagu-opd', headers=h_bidang).json()['all_categories'][0]['id']
+        r_rincian = self.client.post('/api/rincian-anggaran', headers=h_bidang, json={
+            'opd_id': opd_id, 'kategori_belanja_id': cat_id, 'uraian': 'Belanja Jalan', 'nilai': 50000000, 'tahun': 2027,
+        })
+        self.assertEqual(r_rincian.status_code, 200, r_rincian.text)
+
+        # Kelurahan: can input proposal and validate proposal, cannot access pagu or verify musrenbang
+        self.assertEqual(self.client.get('/api/pagu-opd', headers=h_kel).status_code, 403)
+        r_prop = self.client.post('/api/proposals', headers=h_kel, json={
+            'year': 2027, 'proposer': 'RT 01', 'dictionary': 'Drainase', 'description': 'Normalisasi saluran RT 01',
+            'address': 'Jl. Melati', 'district': 'Tegal Selatan', 'village': 'Debong Tengah', 'category': 'Fisik',
+        })
+        self.assertEqual(r_prop.status_code, 200, r_prop.text)
+        prop_id = r_prop.json()['proposal']['id']
+        prop_ver = r_prop.json()['proposal']['version']
+
+        r_val_kel = self.client.patch(f'/api/proposals/{prop_id}/validate', headers=h_kel, json={
+            'version': prop_ver, 'validation_status': 'Disetujui Kelurahan',
+            'validation_notes': 'Sudah sesuai musrenbang kelurahan', 'reason': 'Validasi kelurahan selesai',
+        })
+        self.assertEqual(r_val_kel.status_code, 200, r_val_kel.text)
+        self.assertEqual(self.client.patch(f'/api/proposals/{prop_id}', headers=h_kel, json=self.review_body()).status_code, 403)
+
+        # Kecamatan: can validate kelurahan proposal and input kecamatan proposal
+        prop_ver2 = r_val_kel.json()['proposal']['version']
+        r_val_kec = self.client.patch(f'/api/proposals/{prop_id}/validate', headers=h_kec, json={
+            'version': prop_ver2, 'validation_status': 'Disetujui Kecamatan',
+            'validation_notes': 'Diteruskan ke tingkat kota', 'reason': 'Validasi kecamatan selesai',
+        })
+        self.assertEqual(r_val_kec.status_code, 200, r_val_kec.text)
+        self.assertEqual(r_val_kec.json()['proposal']['validation_status'], 'Disetujui Kecamatan')
 
 if __name__ == '__main__': unittest.main()

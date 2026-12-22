@@ -66,32 +66,6 @@ onMounted(load);
     Memuat ringkasan perencanaan…
   </div>
   <template v-else-if="data">
-    <section class="overview-banner">
-      <div class="banner-copy">
-        <span class="banner-kicker"
-          ><span class="live-dot"></span>MUSRENBANG {{ app.year }}</span
-        >
-        <h2>Dari aspirasi menuju aksi.</h2>
-        <p>
-          Pantau usulan dan pastikan setiap kebutuhan masyarakat<br
-            class="desktop-break"
-          />
-          mendapat peninjauan yang terukur.
-        </p>
-        <RouterLink to="/musrenbang"
-          >Tinjau usulan masyarakat<Icon name="arrow" :size="17"
-        /></RouterLink>
-      </div>
-      <div class="banner-art" aria-hidden="true">
-        <div class="art-orbit"></div>
-        <div class="art-bars"><i></i><i></i><i></i><i></i><i></i></div>
-        <span class="art-label">PRIORITAS · DAMPAK · TRANSPARANSI</span>
-      </div>
-      <div class="banner-year">
-        RKPD<strong>{{ app.year }}</strong
-        ><span>Kota Tegal</span>
-      </div>
-    </section>
     <div class="metrics">
       <article class="metric">
         <div class="metric-top">

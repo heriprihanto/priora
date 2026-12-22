@@ -49,7 +49,7 @@ Vite meneruskan `/api` ke port 8000. Untuk backend lain gunakan `API_PROXY_TARGE
 
 ## Database dan data contoh Pagu OPD
 
-Jalankan `python -m app.cli init-db` dari `BackEnd` untuk membuat tabel aplikasi yang belum ada dan menambahkan kolom tambahan Penyusunan Pagu pada instalasi lama. `python -m app.cli seed-pagu` mengisi tabel Pagu OPD yang masih kosong dari data lembar `pagu.xlsx` untuk TA 2027. Perintah seed tidak menimpa tabel yang sudah berisi data. Konfigurasi kriteria awal per tahun dibuat saat pertama diakses tanpa menimpa pengaturan yang sudah ada.
+Jalankan `python -m app.cli init-db` dari `BackEnd` untuk membuat tabel aplikasi yang belum ada dan menambahkan kolom Penyusunan Pagu, termasuk skor kriteria prioritas, pada instalasi lama. `python -m app.cli seed-pagu` mengisi tabel Pagu OPD yang masih kosong dari data lembar `pagu.xlsx` untuk TA 2027. Perintah seed tidak menimpa tabel yang sudah berisi data. Konfigurasi kriteria awal per tahun dibuat saat pertama diakses tanpa menimpa pengaturan yang sudah ada.
 
 ## Data dan batas tahap awal
 

@@ -3,9 +3,17 @@ export default createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/pengaturan",
+      component: () => import("./views/Settings.vue"),
+      meta: { title: "Pengaturan" },
+    },
+    {
+      path: "/pengaturan/pengguna",
+      redirect: { path: "/pengaturan", query: { tab: "users" } },
+    },
+    {
       path: "/pengaturan/kriteria",
-      component: () => import("./views/Criteria.vue"),
-      meta: { title: "Pengaturan / Kriteria" },
+      redirect: { path: "/pengaturan", query: { tab: "criteria" } },
     },
     {
       path: "/",

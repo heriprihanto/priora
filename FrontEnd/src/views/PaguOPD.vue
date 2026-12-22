@@ -11,7 +11,7 @@ const modal = ref(false);
 const saving = ref(false);
 const editingId = ref(null);
 const filters = reactive({ jenis: "ALL", q_opd: "" });
-const form = reactive({ opd_id: "", kategori_belanja_id: "", uraian: "", uraian_belanja: "", nilai: 0, tags: "" });
+const form = reactive({ opd_id: "", kategori_belanja_id: "", uraian: "", uraian_belanja: "", nilai: 0, tags: "", scores: {}, criteria_version: 1 });
 const categoryGroups = computed(() => {
   const groups = [];
   for (const category of summary.value.categories) {
@@ -46,12 +46,12 @@ onBeforeUnmount(() => clearTimeout(searchTimer));
 
 function openCreate(opdId = "", categoryId = "") {
   editingId.value = null;
-  Object.assign(form, { opd_id: opdId, kategori_belanja_id: categoryId, uraian: "", uraian_belanja: "", nilai: 0, tags: "" });
+  Object.assign(form, { opd_id: opdId, kategori_belanja_id: categoryId, uraian: "", uraian_belanja: "", nilai: 0, tags: "", scores: Object.fromEntries((summary.value.criteria?.items || []).map((item) => [item.key, null])), criteria_version: summary.value.criteria?.version || 1 });
   modal.value = true;
 }
 function openEdit(row) {
   editingId.value = row.id;
-  Object.assign(form, { opd_id: row.opd_id, kategori_belanja_id: row.kategori_belanja_id, uraian: row.uraian, uraian_belanja: row.uraian_belanja || "", nilai: row.nilai, tags: row.tags || "" });
+  Object.assign(form, { opd_id: row.opd_id, kategori_belanja_id: row.kategori_belanja_id, uraian: row.uraian, uraian_belanja: row.uraian_belanja || "", nilai: row.nilai, tags: row.tags || "", scores: { ...(row.scores || {}) }, criteria_version: summary.value.criteria?.version || 1 });
   modal.value = true;
 }
 async function save() {
@@ -99,7 +99,7 @@ async function save() {
         <tr class="spreadsheet-categories"><th v-for="c in summary.categories" :key="c.id" class="number-cell category-header">{{ c.kategori }}</th></tr></thead>
       <tbody>
         <template v-for="(opd, index) in summary.opds" :key="opd.id">
-          <tr class="opd-main-row"><td class="sticky-no">{{ index + 1 }}</td><th scope="row" class="sticky-opd"><div class="opd-name-cell"><RouterLink :to="`/pagu-opd/${opd.id}`" :title="`Lihat rincian ${opd.nama}`">{{ opd.nama }}<Icon name="next" :size="14" /></RouterLink><button class="opd-add-button" :aria-label="`Tambah rincian untuk ${opd.nama}`" @click="openCreate(opd.id)"><Icon name="plus" :size="15" /></button></div><small>{{ opd.kode }}</small></th>
+          <tr class="opd-main-row"><td class="sticky-no">{{ index + 1 }}</td><th scope="row" class="sticky-opd"><div class="opd-name-cell"><RouterLink :to="`/pagu-opd/${opd.id}`" :title="`Lihat rincian ${opd.nama}`">{{ opd.nama }}<Icon name="next" :size="14" /></RouterLink><button class="opd-add-button" :aria-label="`Tambah rincian untuk ${opd.nama}`" @click="openCreate(opd.id)"><Icon name="plus" :size="15" /></button></div></th>
             <td v-for="c in summary.categories" :key="c.id" class="number-cell spreadsheet-value"><RouterLink v-if="opd.values[c.id]" :to="`/pagu-opd/${opd.id}?kategori_id=${c.id}`" :title="`Lihat rincian ${c.kategori}`">{{ cellMoney(opd.values[c.id]) }}</RouterLink><button v-else class="empty-cell-button" :aria-label="`Tambah ${c.kategori} untuk ${opd.nama}`" :title="`Tambah alokasi ${c.kategori}`" @click="openCreate(opd.id, c.id)">–</button></td>
             <td class="number-cell subtotal-cell"><RouterLink :to="`/pagu-opd/${opd.id}`">{{ money(opd.subtotal) }}</RouterLink></td></tr>
         </template>
@@ -112,7 +112,7 @@ async function save() {
     <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rincian-title">
       <div class="modal-heading"><div><span class="eyebrow">TA {{ app.year }}</span><h2 id="rincian-title">{{ editingId ? 'Edit rincian anggaran' : 'Tambah rincian anggaran' }}</h2></div><button class="icon-button" aria-label="Tutup" @click="modal = false"><Icon name="close" /></button></div>
       <form class="pagu-form" @submit.prevent="save">
-        <label>Perangkat daerah<select v-model="form.opd_id" required><option value="" disabled>Pilih OPD</option><option v-for="o in summary.all_opds" :key="o.id" :value="o.id">{{ o.kode }} — {{ o.nama }}</option></select></label>
+        <label>Perangkat daerah<select v-model="form.opd_id" required><option value="" disabled>Pilih OPD</option><option v-for="o in summary.all_opds" :key="o.id" :value="o.id">{{ o.nama }}</option></select></label>
         <label>Kategori belanja<select v-model="form.kategori_belanja_id" required><option value="" disabled>Pilih kategori</option><option v-for="c in summary.all_categories" :key="c.id" :value="c.id">[{{ c.kelompok }}] {{ c.kategori }}</option></select></label>
         <label class="full-field">Uraian program/kegiatan<input v-model.trim="form.uraian" required maxlength="500" placeholder="Contoh: Penyediaan gaji dan tunjangan ASN" /></label>
         <label class="full-field">Uraian belanja/keterangan<textarea v-model.trim="form.uraian_belanja" rows="2" maxlength="1000" placeholder="Keterangan alokasi atau rincian kegiatan" /></label>

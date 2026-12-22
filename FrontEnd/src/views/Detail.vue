@@ -12,7 +12,23 @@ const route = useRoute(),
   error = ref(""),
   saveError = ref(""),
   tab = ref("review"),
-  baseline = ref("");
+  baseline = ref(""),
+  validating = ref(false),
+  valError = ref(""),
+  valForm = ref(null);
+const validationOptions = computed(() => {
+  if (app.role === "kelurahan")
+    return ["Disetujui Kelurahan", "Perlu perbaikan", "Ditolak"];
+  if (app.role === "kecamatan")
+    return ["Disetujui Kecamatan", "Perlu perbaikan", "Ditolak"];
+  return [
+    "Belum divalidasi",
+    "Disetujui Kelurahan",
+    "Disetujui Kecamatan",
+    "Perlu perbaikan",
+    "Ditolak",
+  ];
+});
 const fields = computed(() =>
   (data.value?.criteria.items || []).map((c) => [
     c.key,
@@ -60,10 +76,38 @@ async function load() {
       reason: "",
     };
     baseline.value = JSON.stringify(form.value);
+    valForm.value = {
+      version: p.version,
+      validation_status:
+        p.validation_status === "Belum divalidasi" && app.role === "kelurahan"
+          ? "Disetujui Kelurahan"
+          : p.validation_status === "Belum divalidasi" &&
+              app.role === "kecamatan"
+            ? "Disetujui Kecamatan"
+            : p.validation_status || "Belum divalidasi",
+      validation_notes: p.validation_notes || "",
+      reason: "",
+    };
   } catch (e) {
     error.value = e.message;
   } finally {
     loading.value = false;
+  }
+}
+async function saveValidation() {
+  validating.value = true;
+  valError.value = "";
+  try {
+    await app.api("/proposals/" + route.params.id + "/validate", {
+      method: "PATCH",
+      body: JSON.stringify(valForm.value),
+    });
+    app.notify("Validasi usulan berhasil disimpan.");
+    await load();
+  } catch (e) {
+    valError.value = e.message;
+  } finally {
+    validating.value = false;
   }
 }
 async function save() {
@@ -75,6 +119,18 @@ async function save() {
       body: JSON.stringify(form.value),
     });
     baseline.value = JSON.stringify(form.value);
+    valForm.value = {
+      version: p.version,
+      validation_status:
+        p.validation_status === "Belum divalidasi" && app.role === "kelurahan"
+          ? "Disetujui Kelurahan"
+          : p.validation_status === "Belum divalidasi" &&
+              app.role === "kecamatan"
+            ? "Disetujui Kecamatan"
+            : p.validation_status || "Belum divalidasi",
+      validation_notes: p.validation_notes || "",
+      reason: "",
+    };
     app.notify("Verifikasi dan jejak perubahan berhasil disimpan.");
     await load();
     await app.loadOptions();
@@ -185,7 +241,68 @@ const sourceTitle = computed(() =>
           </button>
         </div>
         <form
-          v-if="tab === 'review'"
+          v-if="tab === 'review' && app.canValidateProposal && valForm"
+          @submit.prevent="saveValidation"
+          class="review-form"
+          style="margin-bottom: 1.5rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--border)"
+        >
+          <div class="section-heading">
+            <span>VAL</span>
+            <div>
+              <h2>Validasi Usulan</h2>
+              <p>
+                Status saat ini:
+                <strong>{{ data.proposal.validation_status || "Belum divalidasi" }}</strong>
+              </p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>
+              Status validasi
+              <select v-model="valForm.validation_status">
+                <option v-for="s in validationOptions" :key="s" :value="s">
+                  {{ s }}
+                </option>
+              </select>
+            </label>
+            <label class="full">
+              Catatan validasi
+              <textarea
+                v-model="valForm.validation_notes"
+                rows="2"
+                placeholder="Catatan hasil validasi kelurahan/kecamatan"
+              ></textarea>
+            </label>
+            <label class="full">
+              Alasan validasi
+              <input
+                v-model="valForm.reason"
+                required
+                minlength="5"
+                placeholder="Minimal 5 karakter alasan validasi"
+              />
+            </label>
+          </div>
+          <p v-if="valError" role="alert" class="error">{{ valError }}</p>
+          <div class="form-actions">
+            <button type="submit" class="btn primary" :disabled="validating">
+              <Icon name="check" :size="16" />
+              {{ validating ? "Menyimpan…" : "Simpan validasi" }}
+            </button>
+          </div>
+        </form>
+        <div
+          v-if="tab === 'review' && !app.canVerifyMusrenbang"
+          class="review-hint"
+        >
+          <Icon name="shield" :size="18" />
+          <p>
+            Verifikasi teknis dan penilaian skor prioritas Musrenbang dilakukan
+            oleh User Bidang atau Administrator.
+          </p>
+        </div>
+        <form
+          v-if="tab === 'review' && app.canVerifyMusrenbang"
           @submit.prevent="save"
           class="review-form"
         >

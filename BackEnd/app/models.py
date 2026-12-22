@@ -9,9 +9,23 @@ Completeness = Literal['Belum diperiksa', 'Perlu dilengkapi', 'Lengkap']
 Feasibility = Literal['Belum diperiksa', 'Perlu survei', 'Layak', 'Tidak layak']
 Decision = Literal['Belum dibahas', 'Direkomendasikan', 'Cadangan', 'Dialihkan', 'Tidak dilanjutkan']
 Category = Literal['Fisik', 'Non Fisik', 'Hibah', 'Lainnya']
+UserRole = Literal['admin', 'bidang', 'kelurahan', 'kecamatan']
+ValidationStatus = Literal['Belum divalidasi', 'Disetujui Kelurahan', 'Disetujui Kecamatan', 'Perlu perbaikan', 'Ditolak']
 
 def now():
     return datetime.now(timezone.utc)
+
+class User(SQLModel, table=True):
+    __tablename__ = 'priora_users'
+    id: int | None = Field(default=None, primary_key=True)
+    email: str = Field(index=True, unique=True, max_length=250)
+    name: str = Field(default='', max_length=250)
+    role: str = Field(default='bidang', index=True, max_length=32)
+    district: str = Field(default='', max_length=150)
+    village: str = Field(default='', max_length=150)
+    is_active: bool = Field(default=True)
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
 
 class Proposal(SQLModel, table=True):
     __tablename__ = 'priora_proposals'
@@ -32,6 +46,8 @@ class Proposal(SQLModel, table=True):
     completeness: str = 'Belum diperiksa'
     feasibility: str = 'Belum diperiksa'
     decision: str = 'Belum dibahas'
+    validation_status: str = Field(default='Belum divalidasi', max_length=64)
+    validation_notes: str = ''
     notes: str = ''
     evidence: str = ''
     scores: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
@@ -91,6 +107,11 @@ class RincianAnggaran(SQLModel, table=True):
     nilai: int = Field(ge=0)
     tags: str = Field(default='', max_length=1000)
     tahun: int = Field(index=True)
+    scores: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    score: float | None = None
+    criteria_version: int = 1
+
+ScoreValue = Annotated[int, PydanticField(strict=True, ge=0, le=5)]
 
 class RincianAnggaranInput(BaseModel):
     opd_id: int = PydanticField(gt=0)
@@ -100,6 +121,8 @@ class RincianAnggaranInput(BaseModel):
     nilai: int = PydanticField(ge=0, le=10**15)
     tags: str = PydanticField(default='', max_length=1000)
     tahun: int = PydanticField(ge=2020, le=2100)
+    scores: dict[str, ScoreValue | None] = PydanticField(default_factory=dict, max_length=50)
+    criteria_version: int = PydanticField(default=1, ge=1)
 
 class CriterionInput(BaseModel):
     key: str = PydanticField(pattern=r'^[a-z][a-z0-9_]{0,63}$')
@@ -111,8 +134,6 @@ class CriteriaUpdate(BaseModel):
     version: int = PydanticField(ge=1)
     items: list[CriterionInput] = PydanticField(min_length=1, max_length=50)
     reason: str = PydanticField(min_length=5, max_length=2000)
-
-ScoreValue = Annotated[int, PydanticField(strict=True, ge=0, le=5)]
 
 class Review(BaseModel):
     version: int = PydanticField(ge=1)
@@ -127,4 +148,31 @@ class Review(BaseModel):
     scores: dict[str, ScoreValue | None] = PydanticField(max_length=50)
     cost: int | None = PydanticField(default=None, ge=0, le=10**15)
     beneficiaries: int | None = PydanticField(default=None, ge=0, le=10**8)
+    reason: str = PydanticField(min_length=5, max_length=2000)
+
+class UserInput(BaseModel):
+    email: str = PydanticField(min_length=5, max_length=250)
+    name: str = PydanticField(default='', max_length=250)
+    role: UserRole
+    district: str = PydanticField(default='', max_length=150)
+    village: str = PydanticField(default='', max_length=150)
+    is_active: bool = True
+
+class ProposalCreate(BaseModel):
+    year: int = PydanticField(ge=2020, le=2100)
+    proposer: str = PydanticField(min_length=2, max_length=250)
+    dictionary: str = PydanticField(min_length=2, max_length=250)
+    description: str = PydanticField(min_length=5, max_length=2000)
+    address: str = PydanticField(min_length=3, max_length=500)
+    district: str = PydanticField(min_length=2, max_length=150)
+    village: str = PydanticField(default='', max_length=150)
+    category: Category = 'Fisik'
+    cost: int | None = PydanticField(default=None, ge=0, le=10**15)
+    beneficiaries: int | None = PydanticField(default=None, ge=0, le=10**8)
+    notes: str = PydanticField(default='', max_length=2000)
+
+class ProposalValidation(BaseModel):
+    version: int = PydanticField(ge=1)
+    validation_status: ValidationStatus
+    validation_notes: str = PydanticField(default='', max_length=2000)
     reason: str = PydanticField(min_length=5, max_length=2000)

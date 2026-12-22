@@ -4,6 +4,7 @@ from pathlib import Path
 from sqlmodel import SQLModel, Session, select
 from sqlalchemy import inspect, text
 from .db import engine
+from .auth import ensure_default_admin
 from . import models
 
 parser = argparse.ArgumentParser(description='Inisialisasi database PRIORA')
@@ -21,6 +22,13 @@ with engine.begin() as connection:
         'rincian_anggaran': {
             'uraian_belanja': "VARCHAR(1000) NOT NULL DEFAULT ''",
             'tags': "VARCHAR(1000) NOT NULL DEFAULT ''",
+            'scores': "JSON NOT NULL DEFAULT '{}'",
+            'score': "FLOAT",
+            'criteria_version': "INTEGER NOT NULL DEFAULT 1",
+        },
+        'priora_proposals': {
+            'validation_status': "VARCHAR(64) NOT NULL DEFAULT 'Belum divalidasi'",
+            'validation_notes': "TEXT NOT NULL DEFAULT ''",
         },
     }
     for table, columns in additions.items():
@@ -36,6 +44,7 @@ with engine.begin() as connection:
                 connection.execute(text('UPDATE "opd" SET "kode_opd" = "kode"'))
 if args.command == 'seed-pagu':
     with Session(engine) as session:
+        ensure_default_admin(session)
         has_opds = session.exec(select(models.OPD)).first()
         has_categories = session.exec(select(models.KategoriBelanja)).first()
         has_details = session.exec(select(models.RincianAnggaran)).first()
@@ -55,4 +64,6 @@ if args.command == 'seed-pagu':
             session.add_all(details); session.commit()
             print(f"Seed Pagu OPD siap: {len(opds)} OPD, {len(categories)} jenis alokasi, {len(details)} nilai terisi.")
 else:
+    with Session(engine) as session:
+        ensure_default_admin(session)
     print('Tabel PRIORA siap.')

@@ -1,12 +1,19 @@
 import { test, expect } from "@playwright/test";
 
 async function login(page) {
+  await page.route("https://accounts.google.com/**", async (route) => {
+    const url = new URL(route.request().url());
+    const redirectUri = url.searchParams.get("redirect_uri");
+    const state = url.searchParams.get("state");
+    await route.fulfill({
+      status: 302,
+      headers: {
+        location: `${redirectUri}?code=e2e-test-code&state=${encodeURIComponent(state)}`,
+      },
+    });
+  });
   await page.goto("/");
-  await page.getByLabel("Email", { exact: true }).fill("reviewer@example.test");
-  await page
-    .getByLabel("Kata sandi", { exact: true })
-    .fill("test-only-password");
-  await page.getByRole("button", { name: "Masuk ke PRIORA" }).click();
+  await page.getByRole("button", { name: /Masuk dengan Akun Google/ }).click();
   await expect(
     page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();

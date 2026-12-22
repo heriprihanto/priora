@@ -1,23 +1,97 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
+
 export const useApp = defineStore("app", () => {
   const token = ref(sessionStorage.getItem("priora-token") || "");
-  const isAdmin = ref(false),
-    settingsDirty = ref(false);
-  const user = ref(""),
-    year = ref(2027),
-    options = ref({ years: [2027], districts: [], villages: [], opds: [] });
+  const role = ref("");
+  const roleLabel = ref("");
+  const name = ref("");
+  const district = ref("");
+  const village = ref("");
+  const authError = ref("");
+  const settingsDirty = ref(false);
+  const user = ref("");
+  const year = ref(2027);
+  const options = ref({ years: [2027], districts: [], villages: [], opds: [] });
   const notice = ref("");
   let noticeTimer;
+
+  const isAdmin = computed(() => role.value === "admin");
+  const canVerifyMusrenbang = computed(
+    () => role.value === "admin" || role.value === "bidang",
+  );
+  const canManagePagu = computed(
+    () => role.value === "admin" || role.value === "bidang",
+  );
+  const canInputProposal = computed(
+    () =>
+      role.value === "admin" ||
+      role.value === "kelurahan" ||
+      role.value === "kecamatan",
+  );
+  const canValidateProposal = computed(
+    () =>
+      role.value === "admin" ||
+      role.value === "kelurahan" ||
+      role.value === "kecamatan",
+  );
+
+  function consumeAuthRedirect() {
+    if (typeof window === "undefined") return;
+    if (
+      window.location.pathname === "/oauthcallback" &&
+      (window.location.search.includes("code=") ||
+        window.location.search.includes("error="))
+    ) {
+      window.location.replace(
+        "/api/auth/google/callback" + window.location.search,
+      );
+      return;
+    }
+    if (window.location.hash.startsWith("#token=")) {
+      const nextToken = decodeURIComponent(
+        window.location.hash.slice("#token=".length),
+      );
+      if (nextToken) {
+        token.value = nextToken;
+        sessionStorage.setItem("priora-token", nextToken);
+      }
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    }
+    const params = new URLSearchParams(window.location.search);
+    const err = params.get("auth_error");
+    if (err) {
+      authError.value = err;
+      params.delete("auth_error");
+      const qs = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + (qs ? "?" + qs : ""),
+      );
+    }
+  }
+
+  consumeAuthRedirect();
+
   function notify(message) {
     notice.value = message;
     clearTimeout(noticeTimer);
     noticeTimer = setTimeout(() => (notice.value = ""), 6000);
   }
+
   function logout() {
     token.value = "";
     user.value = "";
-    isAdmin.value = false;
+    name.value = "";
+    role.value = "";
+    roleLabel.value = "";
+    district.value = "";
+    village.value = "";
     settingsDirty.value = false;
     options.value = {
       years: [year.value],
@@ -27,6 +101,7 @@ export const useApp = defineStore("app", () => {
     };
     sessionStorage.removeItem("priora-token");
   }
+
   async function api(path, init = {}) {
     const headers = {
       ...(token.value ? { Authorization: `Bearer ${token.value}` } : {}),
@@ -44,7 +119,7 @@ export const useApp = defineStore("app", () => {
       );
     }
     if (!response.ok) {
-      if (response.status === 401 && !path.includes("/auth/login")) logout();
+      if (response.status === 401) logout();
       const body = await response.json().catch(() => ({}));
       throw new Error(
         typeof body.detail === "string"
@@ -58,28 +133,36 @@ export const useApp = defineStore("app", () => {
     }
     return init.raw ? response : response.json();
   }
-  async function login(email, password) {
-    const data = await api("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
-    token.value = data.token;
-    user.value = data.user;
-    sessionStorage.setItem("priora-token", data.token);
+
+  function loginWithGoogle() {
+    authError.value = "";
+    window.location.href = "/api/auth/google/login";
   }
+
   async function loadOptions() {
     options.value = await api("/options?year=" + year.value);
   }
+
   return {
     token,
+    role,
+    roleLabel,
+    name,
+    district,
+    village,
+    authError,
     isAdmin,
+    canVerifyMusrenbang,
+    canManagePagu,
+    canInputProposal,
+    canValidateProposal,
     settingsDirty,
     user,
     year,
     options,
     notice,
     api,
-    login,
+    loginWithGoogle,
     logout,
     loadOptions,
     notify,

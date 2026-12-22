@@ -29,7 +29,58 @@ const rows = ref([]),
   loading = ref(true),
   error = ref(""),
   exporting = ref(false),
-  showFilters = ref(false);
+  showFilters = ref(false),
+  showCreate = ref(false),
+  creating = ref(false),
+  createError = ref("");
+const newProposal = reactive({
+  proposer: "",
+  dictionary: "",
+  description: "",
+  address: "",
+  district: app.district || "",
+  village: app.village || "",
+  category: "Fisik",
+  cost: null,
+  beneficiaries: null,
+  notes: "",
+});
+async function createProposal() {
+  creating.value = true;
+  createError.value = "";
+  try {
+    await app.api("/proposals", {
+      method: "POST",
+      body: JSON.stringify({
+        ...newProposal,
+        year: app.year,
+        cost: newProposal.cost === "" ? null : newProposal.cost,
+        beneficiaries:
+          newProposal.beneficiaries === "" ? null : newProposal.beneficiaries,
+      }),
+    });
+    app.notify("Usulan baru berhasil ditambahkan.");
+    showCreate.value = false;
+    Object.assign(newProposal, {
+      proposer: "",
+      dictionary: "",
+      description: "",
+      address: "",
+      district: app.district || "",
+      village: app.village || "",
+      category: "Fisik",
+      cost: null,
+      beneficiaries: null,
+      notes: "",
+    });
+    await load();
+    await app.loadOptions();
+  } catch (e) {
+    createError.value = e.message;
+  } finally {
+    creating.value = false;
+  }
+}
 const pages = computed(() => Math.max(1, Math.ceil(total.value / 15)));
 const filterCount = computed(
   () =>
@@ -142,6 +193,15 @@ const status = (p) =>
       <p>Kelola, verifikasi, dan tentukan prioritas usulan pembangunan.</p>
     </div>
     <div class="actions">
+      <button
+        v-if="app.canInputProposal"
+        class="btn primary"
+        @click="showCreate = !showCreate"
+      >
+        <Icon name="plus" :size="17" />{{
+          app.role === "kecamatan" ? "Input Usulan Kecamatan" : "Input Usulan"
+        }}
+      </button>
       <button class="btn" @click="download" :disabled="exporting || loading">
         <Icon name="download" :size="17" />{{
           exporting ? "Mengekspor…" : "Ekspor CSV"
@@ -149,6 +209,78 @@ const status = (p) =>
       </button>
     </div>
   </div>
+  <section v-if="showCreate && app.canInputProposal" class="panel" style="margin-bottom: 1rem">
+    <div class="list-heading">
+      <div>
+        <h2>
+          {{ app.role === "kecamatan" ? "Input Usulan Kecamatan" : "Input Usulan Musrenbang" }}
+        </h2>
+        <p>Tambahkan usulan pembangunan baru untuk tahun anggaran {{ app.year }}.</p>
+      </div>
+    </div>
+    <form
+      @submit.prevent="createProposal"
+      style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.9rem; margin-top: 0.85rem"
+    >
+      <label>
+        Pengusul
+        <input v-model="newProposal.proposer" required placeholder="Nama pengusul / RT / RW" />
+      </label>
+      <label>
+        Kamus Usulan
+        <input v-model="newProposal.dictionary" required placeholder="Judul kamus usulan" />
+      </label>
+      <label>
+        Jenis Usulan
+        <select v-model="newProposal.category">
+          <option v-for="c in ['Fisik', 'Non Fisik', 'Hibah', 'Lainnya']" :key="c" :value="c">
+            {{ c }}
+          </option>
+        </select>
+      </label>
+      <label>
+        Kecamatan
+        <input
+          v-model="newProposal.district"
+          required
+          :readonly="Boolean(app.district && (app.role === 'kecamatan' || app.role === 'kelurahan'))"
+          placeholder="Nama kecamatan"
+        />
+      </label>
+      <label>
+        Kelurahan
+        <input
+          v-model="newProposal.village"
+          :required="app.role === 'kelurahan'"
+          :readonly="Boolean(app.village && app.role === 'kelurahan')"
+          placeholder="Nama kelurahan"
+        />
+      </label>
+      <label>
+        Alamat / Lokasi
+        <input v-model="newProposal.address" required placeholder="Jalan, RT/RW" />
+      </label>
+      <label>
+        Perkiraan Biaya (Rp)
+        <input v-model.number="newProposal.cost" type="number" min="0" placeholder="Opsional" />
+      </label>
+      <label>
+        Penerima Manfaat
+        <input v-model.number="newProposal.beneficiaries" type="number" min="0" placeholder="Opsional" />
+      </label>
+      <label style="grid-column: 1 / -1">
+        Uraian Usulan
+        <textarea v-model="newProposal.description" required rows="2" placeholder="Jelaskan kebutuhan dan lokasi usulan"></textarea>
+      </label>
+      <div style="grid-column: 1 / -1; display: flex; gap: 0.75rem; align-items: center">
+        <button type="submit" class="btn primary" :disabled="creating">
+          {{ creating ? "Menyimpan…" : "Simpan Usulan" }}
+        </button>
+        <button type="button" class="btn" @click="showCreate = false">Batal</button>
+        <p v-if="createError" role="alert" class="error" style="margin: 0">{{ createError }}</p>
+      </div>
+    </form>
+  </section>
   <section class="panel proposals-panel">
     <div class="list-heading">
       <div>

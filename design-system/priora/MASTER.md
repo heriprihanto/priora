@@ -4,8 +4,8 @@ Applied skill: `.agents/skills/ui-ux-pro-max/SKILL.md`.
 Verified style search: `executive-dashboard` (parent: data-dense-dashboard).
 The generic government design-system search suggested an unsuitable single-column landing page; use the verified executive dashboard structure instead.
 
-- Desktop: 246px navy navigation, white utility header, pale gray workspace.
-- Primary action: restrained teal. Navy/blue/gray/white professional palette.
+- Desktop: 246px white navigation, indigo gradient workspace header, pale gray canvas.
+- Argon Dashboard Tailwind is the visual reference: rounded white cards, soft shadows, selected navigation on pale indigo, and restrained indigo actions. Keep PRIORA's data hierarchy and Indonesian public-sector content.
 - Four KPI cards only. No fabricated trends or budgets; display real database totals.
 - District bars with explicit counts; three-category donut with text legend.
 - Inter, self-hosted through @fontsource; 29px page headings, compact desktop data typography. Mobile inputs retain comfortable sizing.

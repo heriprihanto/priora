@@ -88,7 +88,7 @@ async function save() {
       }),
     });
     app.notify(
-      `Kriteria disimpan. ${d.affected} penilaian dihitung ulang; ${d.reset_recommendations} rekomendasi perlu dibahas kembali.`,
+      `Kriteria disimpan. ${d.affected} penilaian usulan dan ${d.pagu_affected || 0} rincian pagu dihitung ulang; ${d.reset_recommendations} rekomendasi perlu dibahas kembali.`,
     );
     await load();
     await app.loadOptions();

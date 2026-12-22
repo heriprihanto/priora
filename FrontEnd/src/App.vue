@@ -1,34 +1,27 @@
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useApp } from "./stores/app";
 import Icon from "./components/Icon.vue";
 const app = useApp(),
   route = useRoute();
-const email = ref(""),
-  password = ref(""),
-  error = ref(""),
-  busy = ref(false),
-  menu = ref(false);
-const nav = [
+const menu = ref(false);
+const collapsed = ref(false);
+const allNav = [
   { to: "/", title: "Dashboard", icon: "dashboard" },
-  { to: "/pendapatan", title: "Pendapatan", icon: "pendapatan", soon: true },
-  { to: "/pagu-opd", title: "Penyusunan Pagu", icon: "pagu" },
+  { to: "/pendapatan", title: "Pendapatan", icon: "pendapatan", soon: true, paguOnly: true },
+  { to: "/pagu-opd", title: "Penyusunan Pagu", icon: "pagu", paguOnly: true },
   { to: "/musrenbang", title: "Musrenbang", icon: "musrenbang" },
-  { to: "/pokir", title: "Pokir", icon: "pokir", soon: true },
+  { to: "/pokir", title: "Pokir", icon: "pokir", soon: true, paguOnly: true },
 ];
-async function login() {
-  busy.value = true;
-  error.value = "";
-  try {
-    await app.login(email.value, password.value);
-    password.value = "";
-  } catch (e) {
-    error.value = e.message;
-  } finally {
-    busy.value = false;
-  }
-}
+const nav = computed(() =>
+  allNav.filter((item) => !item.paguOnly || app.canManagePagu),
+);
+const initials = computed(() => {
+  const src = (app.name || app.user || "PR").trim();
+  const parts = src.split(/[\s@._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] || "P") + (parts[1]?.[0] || parts[0]?.[1] || "R")).toUpperCase();
+});
 watch(
   () => app.token,
   async (token) => {
@@ -36,7 +29,11 @@ watch(
     try {
       const me = await app.api("/me");
       app.user = me.user;
-      app.isAdmin = me.is_admin;
+      app.name = me.name || me.user;
+      app.role = me.role;
+      app.roleLabel = me.role_label || me.role;
+      app.district = me.district || "";
+      app.village = me.village || "";
       app.year = me.year;
       await app.loadOptions();
     } catch (e) {
@@ -61,58 +58,61 @@ watch(
 </script>
 <template>
   <div v-if="!app.token" class="login-page">
-    <div class="login-story">
-      <div class="brand">
+    <header class="login-nav">
+      <a class="brand" href="#login" aria-label="PRIORA Kota Tegal">
         <span class="brand-mark">P<span></span></span>
         <div>PRIORA<small>KOTA TEGAL</small></div>
-      </div>
-      <div>
-        <span class="eyebrow">PERENCANAAN YANG BERDAMPAK</span>
-        <h1>Setiap aspirasi.<br />Prioritas yang berarti.</h1>
-        <p>
-          Menghubungkan kebutuhan masyarakat dengan perencanaan pembangunan yang
-          terarah dan transparan.
-        </p>
-        <div class="login-line"></div>
-        <small>Prioritas dan Optimalisasi Rencana Anggaran</small>
-      </div>
-      <span class="login-footer"
-        >Badan Perencanaan Pembangunan Daerah · Kota Tegal</span
-      >
-    </div>
-    <main class="login-form">
-      <form @submit.prevent="login">
+      </a>
+      <div class="login-nav-caption">BADAN PERENCANAAN PEMBANGUNAN DAERAH</div>
+      <a class="login-nav-action" href="#login">Masuk</a>
+    </header>
+    <main id="login" class="login-form">
+      <form @submit.prevent="app.loginWithGoogle()">
         <span class="eyebrow">RUANG KERJA PERENCANAAN</span>
-        <h2>Selamat datang kembali</h2>
+        <h2>Selamat datang</h2>
         <p class="muted">
-          Masuk untuk mengelola dan meninjau usulan masyarakat.
+          Masuk ke PRIORA menggunakan akun Google yang telah terdaftar.
         </p>
-        <label
-          >Email<input
-            v-model="email"
-            type="email"
-            autocomplete="username"
-            required
-            placeholder="Email akun Anda" /></label
-        ><label
-          >Kata sandi<input
-            v-model="password"
-            type="password"
-            autocomplete="current-password"
-            required
-            placeholder="Masukkan kata sandi"
-        /></label>
-        <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <button class="btn primary" :disabled="busy">
-          {{ busy ? "Memproses…" : "Masuk ke PRIORA" }}<Icon name="arrow" />
+        <p v-if="app.authError" role="alert" class="error">
+          {{ app.authError }}
+        </p>
+        <button type="submit" class="btn primary google-btn">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            style="flex-shrink: 0"
+          >
+            <path
+              fill="#EA4335"
+              d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.25 2.69 1.27 6.61l3.68 2.85C5.83 6.89 8.67 5 12 5z"
+            />
+            <path
+              fill="#4285F4"
+              d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.73 2.9c2.18-2.01 3.69-4.97 3.69-8.72z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M4.95 14.54c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09L1.27 7.51C.46 9.13 0 10.96 0 12.45s.46 3.32 1.27 4.94l3.68-2.85z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.73-2.9c-1.07.72-2.45 1.15-4.2 1.15-3.33 0-6.17-1.89-7.05-4.56l-3.68 2.85C3.25 21.31 7.31 24 12 24z"
+            />
+          </svg>
+          Lanjutkan dengan Google<Icon name="arrow" />
         </button>
         <p class="login-note">
-          <Icon name="shield" :size="16" /> Akses khusus petugas perencanaan
+          <Icon name="shield" :size="16" /> Hanya email terdaftar di database yang
+          Akses hanya tersedia untuk email yang terdaftar
         </p>
+        <div class="login-card-foot">Prioritas dan Optimalisasi Rencana Anggaran</div>
       </form>
+      <div class="login-landmark" aria-hidden="true"><span></span><span></span><span></span></div>
     </main>
   </div>
-  <div v-else class="app-shell">
+  <div v-else class="app-shell" :class="{ 'sidebar-collapsed': collapsed }">
     <a class="skip-link" href="#main">Langsung ke konten</a>
     <button
       v-if="menu"
@@ -120,7 +120,7 @@ watch(
       aria-label="Tutup navigasi"
       @click="menu = false"
     ></button>
-    <aside class="sidebar" :class="{ open: menu }">
+    <aside id="app-sidebar" class="sidebar" :class="{ open: menu, collapsed }">
       <RouterLink to="/" class="brand"
         ><span class="brand-mark">P<span></span></span>
         <div>PRIORA<small>PERENCANAAN KOTA TEGAL</small></div></RouterLink
@@ -139,6 +139,7 @@ watch(
             active:
               n.to === '/' ? route.path === '/' : route.path.startsWith(n.to),
           }"
+          :title="collapsed ? n.title : undefined"
           ><Icon :name="n.icon" /><span>{{ n.title }}</span
           ><span
             v-if="n.soon"
@@ -153,30 +154,13 @@ watch(
         <p class="nav-caption settings-caption">PENGATURAN</p>
         <nav aria-label="Pengaturan">
           <RouterLink
-            to="/pengaturan/kriteria"
-            :class="{ active: route.path === '/pengaturan/kriteria' }"
-            ><Icon name="settings" /><span>Kriteria</span></RouterLink
+            to="/pengaturan"
+            :class="{ active: route.path.startsWith('/pengaturan') }"
+            :title="collapsed ? 'Pengaturan' : undefined"
+            ><Icon name="settings" /><span>Pengaturan</span></RouterLink
           >
         </nav>
       </template>
-      <div class="sidebar-bottom">
-        <div class="planning-year">
-          <Icon name="calendar" />
-          <div>
-            Siklus perencanaan<strong>RKPD {{ app.year }}</strong>
-          </div>
-          <span class="live-dot"></span>
-        </div>
-        <div class="sidebar-user">
-          <span class="avatar">BP</span>
-          <div>
-            Petugas Bappeda<small :title="app.user">{{ app.user }}</small>
-          </div>
-          <button class="icon-button" aria-label="Keluar" @click="app.logout()">
-            <Icon name="logout" :size="18" />
-          </button>
-        </div>
-      </div>
     </aside>
     <div class="main-shell">
       <header class="topbar">
@@ -185,6 +169,14 @@ watch(
             class="icon-button mobile-toggle"
             aria-label="Buka navigasi"
             @click="menu = true"
+          >
+            <Icon name="menu" /></button
+          ><button
+            class="icon-button desktop-toggle"
+            :aria-label="collapsed ? 'Buka sidebar' : 'Ciutkan sidebar'"
+            :aria-expanded="!collapsed"
+            aria-controls="app-sidebar"
+            @click="collapsed = !collapsed"
           >
             <Icon name="menu" /></button
           ><span>Ruang kerja</span><Icon name="next" :size="14" /><strong>{{
@@ -205,10 +197,28 @@ watch(
                 TA {{ y }}
               </option>
             </select></label
-          ><span class="avatar small">BP</span>
+          ><div class="topbar-account">
+            <span class="avatar small">{{ initials }}</span>
+            <span class="topbar-account-copy">
+              <strong>{{ app.name || app.user }}</strong>
+              <small>{{ app.roleLabel || "Pengguna" }}</small>
+            </span>
+            <button
+              class="icon-button"
+              aria-label="Keluar"
+              title="Keluar"
+              @click="app.logout()"
+            >
+              <Icon name="logout" :size="18" />
+            </button>
+          </div>
         </div>
       </header>
-      <main id="main" class="page-content">
+      <main
+        id="main"
+        class="page-content"
+        :class="{ 'dashboard-content': route.path === '/' }"
+      >
         <RouterView :key="route.path + app.year" />
       </main>
       <footer class="app-footer">
